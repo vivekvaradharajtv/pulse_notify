@@ -1,10 +1,13 @@
 from django.contrib.auth import authenticate
-from rest_framework import status
+from rest_framework import status, generics
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import AccessToken
-
-from .serializers import LoginSerializer, RegisterSerializer
+from django.shortcuts import get_object_or_404  # NEW
+from django.http import Http404
+from rest_framework import generics, status
+from .serializers import LoginSerializer, RegisterSerializer, PriceAlertSerializer
+from .models import PriceAlert
 
 
 def auth_response(user):
@@ -42,3 +45,23 @@ class LoginView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
         return Response(auth_response(user), status=status.HTTP_200_OK)
+
+
+class AlertListCreateView(generics.ListCreateAPIView):
+    serializer_class = PriceAlertSerializer
+
+    def get_queryset(self):
+        return PriceAlert.objects.filter(user=self.request.user).order_by("-created_at")
+
+    def perform_create(self, serializer):
+        return serializer.save(user=self.request.user)
+
+
+class AlertDeactivateView(APIView):
+    def delete(self, request, id):
+        alert = get_object_or_404(PriceAlert, id=id)
+        if alert.user != request.user:
+            raise Http404("No PriceAlert matches the given query.")
+        alert.status = PriceAlert.Status.INACTIVE
+        alert.save()
+        return Response({"status": alert.status})
